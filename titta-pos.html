@@ -137,7 +137,7 @@ function download(blob,name){const a=document.createElement('a');a.href=URL.crea
 /* ================= الإعدادات والبيانات الأولية ================= */
 const PERMS={pos:'البيع (الكاشير)',orders:'طلبات الموقع',discount:'إعطاء خصم',invoices:'عرض الفواتير',cancel:'إلغاء الفواتير',products:'المنتجات والمخزون',customers:'العملاء',expenses:'المصروفات',reports:'التقارير والأرباح',settings:'الإعدادات'};
 const ROLES={manager:['مدير',Object.keys(PERMS)],cashier:['كاشير',['pos','orders','invoices','customers']],accountant:['محاسب',['invoices','expenses','reports','customers']]};
-const PAGES=[['pos','🛒 البيع'],['orders','🌐 طلبات الموقع'],['invoices','🧾 الفواتير'],['products','📦 المنتجات والمخزون'],['customers','👥 العملاء'],['expenses','💸 المصروفات'],['reports','📊 التقارير'],['site','🎨 تصميم الموقع'],['mkt','📣 التسويق'],['settings','⚙️ الإعدادات']];
+const PAGES=[['pos','🛒 البيع'],['orders','🌐 طلبات الموقع'],['invoices','🧾 الفواتير'],['deleted','🗑 الفواتير المحذوفة'],['products','📦 المنتجات والمخزون'],['customers','👥 العملاء'],['expenses','💸 المصروفات'],['reports','📊 التقارير'],['site','🎨 تصميم الموقع'],['mkt','📣 التسويق'],['settings','⚙️ الإعدادات']];
 const DEF_SET={shopName:'تيتة',phone:'',address:'',footer:'شكراً لتعاملكم مع تيتة',logo:'',paper:'80',autoPrint:false,cc:'20',lowStock:5,nextInvoice:1,lastBackup:0,
  pays:['كاش','فودافون كاش','انستاباي','فيزا'],sources:['زيارة المحل','انستجرام','فيسبوك','تيك توك','واتساب','ترشيح من صديق','موقع تيتة'],expCats:['مواد خام','تغليف','رواتب','إيجار','مواصلات','تسويق','أخرى'],
  cloud:{url:'https://xvhdxtnixtdtzicrddlt.supabase.co',key:'sb_publishable__riAVMylXV233y6kwbs_sw_DB6sGqyC',email:'tetakitchen2@gmail.com',rt:''},
@@ -479,7 +479,7 @@ async function rejectOrder(id){
 /* ================= شريط الفترة ================= */
 function rb(){return `<div class="card row"><span>من</span><input type="date" value="${S.from}" onchange="S.from=this.value;go(S.page)" style="max-width:160px"><span>إلى</span><input type="date" value="${S.to}" onchange="S.to=this.value;go(S.page)" style="max-width:160px"><button class="btn s o" onclick="setR('d')">اليوم</button><button class="btn s o" onclick="setR('w')">آخر 7 أيام</button><button class="btn s o" onclick="setR('m')">الشهر</button><button class="btn s o" onclick="setR('a')">الكل</button></div>`}
 function setR(k){const d=new Date();S.to=ymd(d);S.from=k=='d'?ymd(d):k=='w'?ymd(new Date(d-6*864e5)):k=='m'?ymd(new Date(d.getFullYear(),d.getMonth(),1)):'2000-01-01';go(S.page)}
-const salesIn=()=>DB.sales.filter(s=>{const d=ymd(s.date);return d>=S.from&&d<=S.to&&(can('reports')||s.userId==S.user.id)});
+const salesIn=()=>DB.sales.filter(s=>{const d=ymd(s.date);return !s.deleted&&d>=S.from&&d<=S.to&&(can('reports')||s.userId==S.user.id)});
 
 /* ================= البيع ================= */
 const cats=()=>{const a=new Set(DB.products.filter(p=>onPos(p)).map(pcat));return catList().filter(c=>a.has(c))};
@@ -565,7 +565,7 @@ function waInv(){const s=DB.sales.find(x=>x.id==S.invId),c=cust(s.customerId);wa
 
 /* ================= الفواتير ================= */
 function invXlsx(all){
- const l=(all?DB.sales.filter(s=>can('reports')||s.userId==S.user.id):salesIn()).slice().sort((a,b)=>a.no-b.no);
+ const l=(all?DB.sales.filter(s=>!s.deleted&&(can('reports')||s.userId==S.user.id)):salesIn()).slice().sort((a,b)=>a.no-b.no);
  if(!l.length)return toast('مفيش فواتير للتصدير');
  const st=s=>s.status=='cancelled'?'ملغاة':'سارية',ph=s=>phoneOf(s),r2=x=>Math.round((+x||0)*100)/100;
  const heads=[['رقم الفاتورة','التاريخ','الوقت','الحالة','العميل','التليفون','المنطقة','العنوان','الكاشير','طريقة الدفع','المجموع','الخصم','الشحن','الإجمالي','التكلفة','الربح','عدد الأصناف','الأصناف','ملاحظة','طلب موقع','المصدر']];
@@ -576,7 +576,17 @@ function invXlsx(all){
 PAGE.invoices=()=>{$('#main').innerHTML=rb()+`<div class="row"><button class="btn" onclick="invXlsx()">⬇️ Excel تفاصيل الفواتير (الفترة)</button><button class="btn o" onclick="invXlsx(true)">⬇️ كل الفواتير</button></div><div class="card"><input placeholder="🔍 رقم الفاتورة أو اسم العميل" value="${esc(S.iq)}" oninput="S.iq=this.value;drawInv()"><div class="tw" id="invt"></div></div>`;drawInv()};
 function drawInv(){const q=S.iq.trim();
  const l=salesIn().filter(s=>!q||String(s.no)==q||(s.customerName||'').includes(q)).sort((a,b)=>b.no-a.no).slice(0,300);
- $('#invt').innerHTML=`<table><tr><th>#</th><th>التاريخ</th><th>العميل</th><th>الكاشير</th><th>الدفع</th><th>الإجمالي</th><th></th></tr>${l.map(s=>`<tr class="${s.status=='cancelled'?'cx':''}"><td>${s.no}${s.onlineId?' 🌐':''}</td><td>${dt(s.date)}</td><td>${esc(s.customerName||'—')}</td><td>${esc(s.userName)}</td><td>${esc(s.pay)}</td><td>${n2(s.total)}${s.status=='cancelled'?' (ملغاة)':''}</td><td><button class="btn s o" onclick="showInv('${s.id}')">عرض / طباعة</button>${can('cancel')&&s.status!='cancelled'?` <button class="btn s r" onclick="cancelSale('${s.id}')">إلغاء</button>`:''}</td></tr>`).join('')}</table>${l.length?'':'<p class="mut">مفيش فواتير في الفترة دي</p>'}`}
+ $('#invt').innerHTML=`<table><tr><th>#</th><th>التاريخ</th><th>العميل</th><th>الكاشير</th><th>الدفع</th><th>الإجمالي</th><th></th></tr>${l.map(s=>`<tr class="${s.status=='cancelled'?'cx':''}"><td>${s.no}${s.onlineId?' 🌐':''}</td><td>${dt(s.date)}</td><td>${esc(s.customerName||'—')}</td><td>${esc(s.userName)}</td><td>${esc(s.pay)}</td><td>${n2(s.total)}${s.status=='cancelled'?' (ملغاة)':''}</td><td><button class="btn s o" onclick="showInv('${s.id}')">عرض / طباعة</button>${can('cancel')&&s.status!='cancelled'?` <button class="btn s r" onclick="cancelSale('${s.id}')">إلغاء</button>`:''}${can('deleted')?` <button class="btn s g" onclick="delSale('${s.id}')">🗑 مسح</button>`:''}</td></tr>`).join('')}</table>${l.length?'':'<p class="mut">مفيش فواتير في الفترة دي</p>'}`}
+function delSale(id){if(!can('deleted'))return toast('المسح للمدير فقط');const s=DB.sales.find(x=>x.id==id);if(!s)return;
+ if(!confirm(`مسح الفاتورة #${s.no} نهائيًا من كل التقارير والمبيعات؟\n${s.status=='cancelled'?'':'هيرجع المخزون.\n'}تقدر ترجعها من «الفواتير المحذوفة».`))return;
+ if(s.status!='cancelled'){for(const i of s.items){const p=prod(i.code);if(p&&p.stock!=null){p.stock+=i.qty;DB.stocklog.push({date:new Date().toISOString(),code:p.code,delta:i.qty,reason:'مسح فاتورة #'+s.no,user:S.user.name})}}s.delStock=true}
+ s.deleted=true;s.deletedAt=new Date().toISOString();s.deletedBy=S.user.name;
+ save('sales','products','stocklog');schedSync();if(S.page=='invoices')drawInv();toast('اتمسحت — موجودة في «الفواتير المحذوفة»')}
+function restoreSale(id){if(!can('deleted'))return toast('للمدير فقط');const s=DB.sales.find(x=>x.id==id);if(!s||!confirm(`استرجاع الفاتورة #${s.no} وتظهر في التقارير تاني؟`))return;
+ if(s.delStock){for(const i of s.items){const p=prod(i.code);if(p&&p.stock!=null){p.stock-=i.qty;DB.stocklog.push({date:new Date().toISOString(),code:p.code,delta:-i.qty,reason:'استرجاع فاتورة #'+s.no,user:S.user.name})}}delete s.delStock}
+ s.deleted=false;delete s.deletedAt;delete s.deletedBy;save('sales','products','stocklog');schedSync();PAGE.deleted();toast('اتسترجعت ✔')}
+PAGE.deleted=()=>{const l=DB.sales.filter(s=>s.deleted).sort((a,b)=>(b.deletedAt||'').localeCompare(a.deletedAt||''));
+ $('#main').innerHTML=`<div class="card"><h3>🗑 الفواتير المحذوفة (${l.length})</h3><p class="mut">دي مش بتظهر في التقارير ولا المبيعات. «استرجاع» بيرجعها لمكانها وبتتحسب تاني.</p><div class="tw"><table><tr><th>#</th><th>تاريخها</th><th>العميل</th><th>الإجمالي</th><th>اتمسحت بواسطة</th><th></th></tr>${l.map(s=>`<tr><td>${s.no}</td><td>${dt(s.date)}</td><td>${esc(s.customerName||'—')}</td><td>${n2(s.total)}</td><td>${esc(s.deletedBy||'')} ${s.deletedAt?dt(s.deletedAt):''}</td><td><button class="btn s o" onclick="showInv('${s.id}')">عرض</button> <button class="btn s ok" onclick="restoreSale('${s.id}')">↩️ استرجاع</button></td></tr>`).join('')||'<tr><td colspan="6" class="mut">مفيش فواتير محذوفة</td></tr>'}</table></div></div>`};
 function cancelSale(id){const s=DB.sales.find(x=>x.id==id);if(!s||!confirm(`إلغاء الفاتورة #${s.no}؟ هيرجع المخزون.`))return;
  s.status='cancelled';s.cancelledBy=S.user.name;
  for(const i of s.items){const p=prod(i.code);if(p&&p.stock!=null){p.stock+=i.qty;DB.stocklog.push({date:new Date().toISOString(),code:p.code,delta:i.qty,reason:'إلغاء #'+s.no,user:S.user.name})}}
@@ -699,7 +709,7 @@ function recv(code){const p=prod(code),v=prompt(`كمية الاستلام لـ 
 function prodXlsx(){download(xlsx([{name:'المنتجات',rows:[['الكود','المنتج','الحجم','التصنيف','سعر البيع','التكلفة','المخزون','نشط'],...DB.products.map(p=>[p.code,p.name,p.size,p.cat,p.price,p.cost,p.stock,p.active?'نعم':'لا'])]}]),'المنتجات.xlsx')}
 
 /* ================= العملاء (CRM) ================= */
-function cStats(id){const l=DB.sales.filter(s=>s.customerId==id&&s.status!='cancelled');return{n:l.length,total:l.reduce((a,s)=>a+s.total,0),last:l.length?l.map(s=>s.date).sort().pop():''}}
+function cStats(id){const l=DB.sales.filter(s=>s.customerId==id&&s.status!='cancelled'&&!s.deleted);return{n:l.length,total:l.reduce((a,s)=>a+s.total,0),last:l.length?l.map(s=>s.date).sort().pop():''}}
 PAGE.customers=()=>{$('#main').innerHTML=`<div class="row"><input id="cq" placeholder="🔍 اسم أو تليفون" oninput="drawCust()"><select id="cf" onchange="drawCust()"><option value="">كل المصادر</option>${DB.settings.sources.map(x=>`<option>${esc(x)}</option>`).join('')}</select><select id="ca" onchange="drawCust()"><option value="">الكل</option><option value="idle">لم يشتروا من +30 يوم</option><option value="top">الأعلى شراءً</option></select><button class="btn" onclick="custModal()">+ عميل</button><button class="btn o" onclick="custXlsx()">Excel</button></div><div class="card tw" id="srcs"></div><div class="card tw" id="ct"></div>`;drawCust()};
 function drawCust(){
  const all=DB.customers.map(c=>({c,s:cStats(c.id)}));
@@ -719,7 +729,7 @@ function saveCust(id,fromPos){const name=val('c_name');if(!name)return toast('ا
  let c=id?cust(id):null;if(!c){c={id:uid(),created:new Date().toISOString()};DB.customers.push(c)}
  Object.assign(c,{name,phone:val('c_phone'),area:val('c_area'),address:val('c_addr'),source:val('c_src'),notes:val('c_notes')});save('customers');closeModal();
  if(fromPos){S.cust=c.id;S.area=c.area;S.addr=c.address;drawCart()}else if(S.page=='customers')drawCust()}
-function custView(id){const c=cust(id),s=cStats(id),l=DB.sales.filter(x=>x.customerId==id).sort((a,b)=>b.no-a.no);
+function custView(id){const c=cust(id),s=cStats(id),l=DB.sales.filter(x=>x.customerId==id&&!x.deleted).sort((a,b)=>b.no-a.no);
  modal(`<h3>${esc(c.name)}</h3><div>📞 ${esc(c.phone||'—')} &nbsp; | &nbsp; المصدر: ${esc(c.source||'—')}</div><div>📍 ${esc([c.area,c.address].filter(Boolean).join(' - ')||'—')}</div>${c.notes?`<div class="mut">${esc(c.notes)}</div>`:''}<div class="kpis" style="margin-top:10px"><div class="kpi"><b>${s.n}</b>فواتير</div><div class="kpi"><b>${n2(s.total)}</b>إجمالي المشتريات</div></div><div class="tw"><table><tr><th>#</th><th>التاريخ</th><th>الأصناف</th><th>الإجمالي</th></tr>${l.map(x=>`<tr class="${x.status=='cancelled'?'cx':''}"><td><a style="cursor:pointer;color:var(--p)" onclick="showInv('${x.id}')">${x.no}</a></td><td>${dt(x.date)}</td><td>${x.items.map(i=>esc(i.name+' '+i.size+(i.opts?' ('+i.opts+')':''))+'×'+i.qty).join('، ')}</td><td>${n2(x.total)}</td></tr>`).join('')}</table></div><div class="row" style="margin-top:12px"><button class="btn" onclick="waSend(cust('${id}').phone,'مرحباً ${esc(c.name)} 🍓 من ${esc(DB.settings.shopName)}')">💬 واتساب</button><button class="btn o" onclick="custModal('${id}')">تعديل</button><button class="btn g" onclick="closeModal()">إغلاق</button></div>`,true)}
 function custXlsx(){download(xlsx([{name:'العملاء',rows:[['الاسم','التليفون','المنطقة','العنوان','المصدر','عدد الفواتير','إجمالي المشتريات','آخر شراء','ملاحظات'],...DB.customers.map(c=>{const s=cStats(c.id);return[c.name,c.phone,c.area,c.address,c.source,s.n,s.total,s.last?dt(s.last):'',c.notes]})]}]),'العملاء.xlsx')}
 
@@ -1149,7 +1159,7 @@ function saveUser(id){const name=val('u_name'),pin=val('u_pin');if(!name)return 
 function backup(){const safe={...DB,settings:{...DB.settings,cloud:{...DB.settings.cloud,rt:''}}};delete safe.sync;download(new Blob([JSON.stringify(safe)],{type:'application/json'}),`titta-backup-${ymd(new Date())}.json`);DB.settings.lastBackup=Date.now();save('settings');toast('تم تحميل النسخة');render()}
 function restore(inp){const f=inp.files[0];if(!f||!confirm('هيتم استبدال كل البيانات الحالية بالنسخة دي. متأكد؟'))return;const r=new FileReader();
  r.onload=async()=>{try{const d=JSON.parse(r.result);if(!d.products||!d.users)throw 0;const rt=cfg().rt;for(const k of KEYS)if(d[k]!==undefined)DB[k]=d[k];DB.settings={...DEF_SET,...DB.settings};DB.settings.cloud={...DEF_SET.cloud,...(DB.settings.cloud||{}),rt:rt||''};save(...KEYS);S.user=null;toast('تم الاسترجاع');render()}catch(e){toast('الملف مش نسخة صحيحة')}};r.readAsText(f)}
-function allXlsx(){download(xlsx([{name:'الفواتير',rows:[['رقم','التاريخ','العميل','الكاشير','الدفع','المجموع','الخصم','الإجمالي','الحالة'],...DB.sales.map(s=>[s.no,dt(s.date),s.customerName,s.userName,s.pay,s.subtotal,s.discount,s.total,s.status=='cancelled'?'ملغاة':'سليمة'])]},{name:'تفاصيل الأصناف',rows:[['رقم الفاتورة','المنتج','الحجم','الكمية','السعر','التكلفة','الاختيارات'],...DB.sales.flatMap(s=>s.items.map(i=>[s.no,i.name,i.size,i.qty,i.price,i.cost,i.opts||'']))]}]),'كل-الفواتير.xlsx')}
+function allXlsx(){download(xlsx([{name:'الفواتير',rows:[['رقم','التاريخ','العميل','الكاشير','الدفع','المجموع','الخصم','الإجمالي','الحالة'],...DB.sales.filter(x=>!x.deleted).map(s=>[s.no,dt(s.date),s.customerName,s.userName,s.pay,s.subtotal,s.discount,s.total,s.status=='cancelled'?'ملغاة':'سليمة'])]},{name:'تفاصيل الأصناف',rows:[['رقم الفاتورة','المنتج','الحجم','الكمية','السعر','التكلفة','الاختيارات'],...DB.sales.flatMap(s=>s.items.map(i=>[s.no,i.name,i.size,i.qty,i.price,i.cost,i.opts||'']))]}]),'كل-الفواتير.xlsx')}
 function resetData(){if(!confirm('هيتم مسح كل الفواتير والمصروفات وسجل المخزون. المنتجات والعملاء والمستخدمين هيفضلوا. متأكد؟'))return;if(!confirm('تأكيد أخير: خدت نسخة احتياطية؟ العملية مش بترجع.'))return;
  DB.sales=[];DB.expenses=[];DB.stocklog=[];DB.settings.nextInvoice=1;save('sales','expenses','stocklog','settings');
  if(syncOn())cApi('/rest/v1/rpc/reset_invoice_counter',{method:'POST',body:'{}'}).catch(()=>{});
