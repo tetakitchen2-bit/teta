@@ -564,7 +564,16 @@ function waSend(phone,text){let p=String(phone||'').replace(/\D/g,'');if(p.start
 function waInv(){const s=DB.sales.find(x=>x.id==S.invId),c=cust(s.customerId);waSend(c&&c.phone,waText(s))}
 
 /* ================= الفواتير ================= */
-PAGE.invoices=()=>{$('#main').innerHTML=rb()+`<div class="card"><input placeholder="🔍 رقم الفاتورة أو اسم العميل" value="${esc(S.iq)}" oninput="S.iq=this.value;drawInv()"><div class="tw" id="invt"></div></div>`;drawInv()};
+function invXlsx(all){
+ const l=(all?DB.sales.filter(s=>can('reports')||s.userId==S.user.id):salesIn()).slice().sort((a,b)=>a.no-b.no);
+ if(!l.length)return toast('مفيش فواتير للتصدير');
+ const st=s=>s.status=='cancelled'?'ملغاة':'سارية',ph=s=>phoneOf(s),r2=x=>Math.round((+x||0)*100)/100;
+ const heads=[['رقم الفاتورة','التاريخ','الوقت','الحالة','العميل','التليفون','المنطقة','العنوان','الكاشير','طريقة الدفع','المجموع','الخصم','الشحن','الإجمالي','التكلفة','الربح','عدد الأصناف','الأصناف','ملاحظة','طلب موقع','المصدر']];
+ const inv=l.map(s=>{const cost=s.items.reduce((a,i)=>a+(+i.cost||0)*i.qty,0),d=new Date(s.date);return[s.no,ymd(d),p2(d.getHours())+':'+p2(d.getMinutes()),st(s),s.customerName||'',ph(s),s.area||'',s.address||'',s.userName||'',s.pay||'',r2(s.subtotal),r2(s.discount),r2(s.delivery),r2(s.total),r2(cost),r2(s.total-(s.delivery||0)-cost),s.items.length,s.items.map(i=>i.name+' '+(i.size||'')+(i.opts?' ('+i.opts+')':'')+(bundleOfI(i)?' ('+bundleOfI(i)+')':'')+' × '+i.qty).join(' + '),s.note||'',s.onlineId?'نعم':'',s.src||'']});
+ const lines=[['رقم الفاتورة','التاريخ','الحالة','العميل','التليفون','كود المنتج','المنتج','الحجم','الخيارات','محتويات التشكيلة','الكمية','سعر الوحدة','الإجمالي','تكلفة الوحدة','الربح']];
+ l.forEach(s=>s.items.forEach(i=>lines.push([s.no,ymd(s.date),st(s),s.customerName||'',ph(s),i.code||'',i.name,i.size||'',i.opts||'',bundleOfI(i)||'',i.qty,r2(i.price),r2(i.price*i.qty),r2(i.cost),r2((i.price-(+i.cost||0))*i.qty)])));
+ download(xlsx([{name:'الفواتير',rows:[...heads,...inv]},{name:'بنود الفواتير',rows:lines}]),'تفاصيل-الفواتير-'+(all?'الكل':S.from+'-'+S.to)+'.xlsx')}
+PAGE.invoices=()=>{$('#main').innerHTML=rb()+`<div class="row"><button class="btn" onclick="invXlsx()">⬇️ Excel تفاصيل الفواتير (الفترة)</button><button class="btn o" onclick="invXlsx(true)">⬇️ كل الفواتير</button></div><div class="card"><input placeholder="🔍 رقم الفاتورة أو اسم العميل" value="${esc(S.iq)}" oninput="S.iq=this.value;drawInv()"><div class="tw" id="invt"></div></div>`;drawInv()};
 function drawInv(){const q=S.iq.trim();
  const l=salesIn().filter(s=>!q||String(s.no)==q||(s.customerName||'').includes(q)).sort((a,b)=>b.no-a.no).slice(0,300);
  $('#invt').innerHTML=`<table><tr><th>#</th><th>التاريخ</th><th>العميل</th><th>الكاشير</th><th>الدفع</th><th>الإجمالي</th><th></th></tr>${l.map(s=>`<tr class="${s.status=='cancelled'?'cx':''}"><td>${s.no}${s.onlineId?' 🌐':''}</td><td>${dt(s.date)}</td><td>${esc(s.customerName||'—')}</td><td>${esc(s.userName)}</td><td>${esc(s.pay)}</td><td>${n2(s.total)}${s.status=='cancelled'?' (ملغاة)':''}</td><td><button class="btn s o" onclick="showInv('${s.id}')">عرض / طباعة</button>${can('cancel')&&s.status!='cancelled'?` <button class="btn s r" onclick="cancelSale('${s.id}')">إلغاء</button>`:''}</td></tr>`).join('')}</table>${l.length?'':'<p class="mut">مفيش فواتير في الفترة دي</p>'}`}
